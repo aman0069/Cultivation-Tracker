@@ -1,0 +1,233 @@
+input_text:
+  cultivation_selected_batch_id:
+    name: Selected batch or jar
+    max: 80
+  cultivation_operator:
+    name: Operator
+    max: 80
+  cultivation_source_location:
+    name: Source location
+    max: 120
+  cultivation_destination_location:
+    name: Destination fruiting chamber
+    max: 120
+  cultivation_shelf_position:
+    name: Shelf or rack position
+    max: 40
+  cultivation_transfer_reason:
+    name: Transfer reason or criteria
+    max: 255
+  cultivation_transfer_notes:
+    name: Transfer notes
+    max: 500
+  cultivation_event_notes:
+    name: Event notes
+    max: 500
+
+input_number:
+  cultivation_colonization_pct:
+    name: Visual colonization percentage
+    min: 0
+    max: 100
+    step: 1
+    unit_of_measurement: '%'
+    mode: slider
+
+input_select:
+  cultivation_condensation_level:
+    name: Moisture or condensation level
+    options:
+      - unknown
+      - none
+      - low
+      - moderate
+      - high
+  cultivation_selected_stage:
+    name: Stage action
+    options:
+      - inoculated
+      - dark_incubation
+      - transferred_to_light
+      - primordia
+      - fruiting
+      - harvested
+      - dried
+      - packaged
+      - discarded
+      - contaminated
+
+input_boolean:
+  cultivation_transfer_confirmed:
+    name: Confirm transfer details
+  cultivation_action_confirmed:
+    name: Confirm scan action
+
+counter:
+  cultivation_transfer_events:
+    name: Transfer events
+    restore: true
+
+rest_command:
+  cultivation_store_event:
+    url: http://addon_cultivation_tracker:8099/api/events
+    method: POST
+    headers:
+      content-type: application/json
+    payload: '{{ payload }}'
+
+sensor:
+  - platform: template
+    sensors:
+      cultivation_transfer_queue_count:
+        friendly_name: Transfer to light queue
+        value_template: "{{ states('sensor.cultivation_dark_stage_batch_count') | int(0) }}"
+        icon_template: mdi:tray-arrow-up
+      cultivation_latest_event:
+        friendly_name: Latest cultivation event
+        value_template: "{{ state_attr('sensor.cultivation_event_stream', 'latest_label') | default('No events recorded', true) }}"
+        icon_template: mdi:timeline-check
+      cultivation_data_completeness:
+        friendly_name: Cultivation data completeness
+        unit_of_measurement: '%'
+        value_template: "{{ states('sensor.cultivation_data_completeness_value') | float(0) | round(0) }}"
+        icon_template: mdi:database-check
+
+  - platform: statistics
+    name: cultivation_dark_stage_batch_count
+    entity_id: sensor.cultivation_dark_stage_batches
+    state_characteristic: count
+    max_age:
+      hours: 168
+
+  - platform: template
+    sensors:
+      cultivation_dark_stage_batches:
+        friendly_name: Batches in dark stage
+        value_template: "{{ states('sensor.cultivation_dark_stage_batches_value') | default('0', true) }}"
+        icon_template: mdi:weather-night
+      cultivation_event_stream:
+        friendly_name: Cultivation event stream
+        value_template: "{{ now().isoformat() }}"
+        attribute_templates:
+          latest_label: "{{ state_attr('sensor.cultivation_event_stream', 'latest_label') | default('No events recorded', true) }}"
+
+script:
+  cultivation_transfer_dark_to_light:
+    alias: Transfer dark to light
+    mode: single
+    sequence:
+      - condition: state
+        entity_id: input_boolean.cultivation_transfer_confirmed
+        state: 'on'
+      - condition: template
+        value_template: >-
+          {{ states('input_text.cultivation_selected_batch_id') not in ['', 'unknown', 'unavailable']
+             and states('input_text.cultivation_operator') not in ['', 'unknown', 'unavailable']
+             and states('input_text.cultivation_source_location') not in ['', 'unknown', 'unavailable']
+             and states('input_text.cultivation_destination_location') not in ['', 'unknown', 'unavailable'] }}
+      - event: cultivation_stage_event
+        event_data:
+          batch_or_jar_id: "{{ states('input_text.cultivation_selected_batch_id') }}"
+          stage: transferred_to_light
+          occurred_at: "{{ now().isoformat() }}"
+          operator: "{{ states('input_text.cultivation_operator') }}"
+          source_location: "{{ states('input_text.cultivation_source_location') }}"
+          destination_location: "{{ states('input_text.cultivation_destination_location') }}"
+          shelf_position: "{{ states('input_text.cultivation_shelf_position') }}"
+          reason: "{{ states('input_text.cultivation_transfer_reason') }}"
+          colonization_pct: "{{ states('input_number.cultivation_colonization_pct') | float(0) }}"
+          condensation_level: "{{ states('input_select.cultivation_condensation_level') }}"
+          notes: "{{ states('input_text.cultivation_transfer_notes') }}"
+          data_source: qr_scan_or_manual_confirmation
+          environment_snapshot:
+            temperature_c: "{{ states('sensor.fruiting_chamber_temperature') }}"
+            relative_humidity_pct: "{{ states('sensor.fruiting_chamber_humidity') }}"
+            co2_ppm: "{{ states('sensor.fruiting_chamber_co2') }}"
+            light_state: "{{ states('light.fruiting_chamber') }}"
+            light_lux: "{{ states('sensor.fruiting_chamber_lux') }}"
+            photoperiod: "{{ states('input_select.fruiting_photoperiod') }}"
+            door: "{{ states('binary_sensor.fruiting_chamber_door') }}"
+            fan: "{{ states('fan.fruiting_chamber') }}"
+            humidifier: "{{ states('humidifier.fruiting_chamber') }}"
+            exhaust: "{{ states('switch.fruiting_chamber_exhaust') }}"
+      - service: counter.increment
+        target:
+          entity_id: counter.cultivation_transfer_events
+      - service: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.cultivation_transfer_confirmed
+      - service: persistent_notification.create
+        data:
+          title: Cultivation transfer recorded
+          message: >-
+            {{ states('input_text.cultivation_selected_batch_id') }} transferred to
+            {{ states('input_text.cultivation_destination_location') }} at {{ now().strftime('%Y-%m-%d %H:%M') }}.
+
+  cultivation_record_confirmed_stage:
+    alias: Record confirmed stage action
+    mode: single
+    sequence:
+      - condition: state
+        entity_id: input_boolean.cultivation_action_confirmed
+        state: 'on'
+      - condition: template
+        value_template: "{{ states('input_text.cultivation_selected_batch_id') not in ['', 'unknown', 'unavailable'] }}"
+      - event: cultivation_stage_event
+        event_data:
+          batch_or_jar_id: "{{ states('input_text.cultivation_selected_batch_id') }}"
+          stage: "{{ states('input_select.cultivation_selected_stage') }}"
+          occurred_at: "{{ now().isoformat() }}"
+          operator: "{{ states('input_text.cultivation_operator') }}"
+          notes: "{{ states('input_text.cultivation_event_notes') }}"
+          data_source: qr_scan_or_manual_confirmation
+      - service: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.cultivation_action_confirmed
+      - service: persistent_notification.create
+        data:
+          title: Cultivation action recorded
+          message: >-
+            {{ states('input_text.cultivation_selected_batch_id') }} marked
+            {{ states('input_select.cultivation_selected_stage') }}.
+
+automation:
+  - id: cultivation_qr_action_requires_confirmation
+    alias: Cultivation QR action requires confirmation
+    mode: restart
+    trigger:
+      - platform: event
+        event_type: cultivation_qr_scanned
+    action:
+      - service: input_text.set_value
+        target:
+          entity_id: input_text.cultivation_selected_batch_id
+        data:
+          value: "{{ trigger.event.data.opaque_id }}"
+      - service: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.cultivation_action_confirmed
+      - service: persistent_notification.create
+        data:
+          title: Confirm scanned cultivation record
+          message: >-
+            Selected record: {{ trigger.event.data.opaque_id }}. Verify the batch or jar name
+            on the tablet before recording an action.
+
+  - id: cultivation_capture_transfer_environment
+    alias: Capture exact transfer environment
+    mode: queued
+    trigger:
+      - platform: event
+        event_type: cultivation_stage_event
+        event_data:
+          stage: transferred_to_light
+    action:
+      - service: rest_command.cultivation_store_event
+        data:
+          payload: "{{ trigger.event.data | tojson }}"
+      - service: logbook.log
+        data:
+          name: Cultivation transfer
+          message: >-
+            {{ trigger.event.data.batch_or_jar_id }} transferred with environment snapshot.
+          entity_id: counter.cultivation_transfer_events

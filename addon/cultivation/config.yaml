@@ -1,0 +1,27 @@
+name: Cultivation Tracker
+version: 0.1.0
+auth_api: false
+description: Batch, jar, stage, environment, harvest, and QR tracking for Home Assistant OS.
+slug: cultivation_tracker
+url: https://github.com/example/cultivation-tracker
+arch:
+  - amd64
+  - aarch64
+  - armv7
+startup: services
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:sprout
+panel_title: Cultivation
+map:
+  - data:rw
+options:
+  database_file: /data/cultivation.db
+schema:
+  database_file: str
+ports:
+  8099/tcp: null
+ports_description:
+  8099/tcp: Ingress-only cultivation API

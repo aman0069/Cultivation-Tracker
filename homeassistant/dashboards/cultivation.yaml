@@ -1,0 +1,150 @@
+title: Cultivation
+views:
+  - title: Batch Timeline
+    path: cultivation
+    icon: mdi:sprout
+    cards:
+      - type: markdown
+        content: |
+          # Batch Timeline
+          Scan a label, verify the selected record, then record one action.
+      - type: entities
+        title: Selected record
+        show_header_toggle: false
+        entities:
+          - entity: input_text.cultivation_selected_batch_id
+            name: Batch or jar ID
+          - entity: input_text.cultivation_operator
+            name: Operator
+          - entity: input_select.cultivation_selected_stage
+            name: Stage
+          - entity: sensor.cultivation_latest_event
+            name: Latest event
+          - entity: sensor.cultivation_data_completeness
+            name: Data completeness
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: button
+            name: Confirm scan action
+            icon: mdi:check-decagram
+            tap_action:
+              action: call-service
+              service: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.cultivation_action_confirmed
+          - type: button
+            name: Record stage action
+            icon: mdi:timeline-plus
+            tap_action:
+              action: call-service
+              service: script.cultivation_record_confirmed_stage
+      - type: entities
+        title: Upcoming work
+        entities:
+          - entity: sensor.cultivation_transfer_queue_count
+            name: Dark-stage batches to review
+          - entity: counter.cultivation_transfer_events
+            name: Recorded transfers
+
+  - title: Transfer to Light
+    path: transfer-to-light
+    icon: mdi:weather-sunny
+    cards:
+      - type: markdown
+        content: |
+          # Transfer Dark to Light
+          Complete the fields, inspect the selected batch or jar, then enable confirmation before recording.
+      - type: entities
+        title: Transfer details
+        show_header_toggle: false
+        entities:
+          - entity: input_text.cultivation_selected_batch_id
+            name: Batch or jar ID / QR result
+          - entity: input_text.cultivation_operator
+            name: Operator
+          - entity: input_text.cultivation_source_location
+            name: Source location
+          - entity: input_text.cultivation_destination_location
+            name: Destination fruiting chamber
+          - entity: input_text.cultivation_shelf_position
+            name: Shelf or rack position
+          - entity: input_text.cultivation_transfer_reason
+            name: Reason or criteria
+          - entity: input_number.cultivation_colonization_pct
+            name: Colonization %
+          - entity: input_select.cultivation_condensation_level
+            name: Condensation
+          - entity: input_text.cultivation_transfer_notes
+            name: Notes
+      - type: entities
+        title: Exact-time environment snapshot
+        entities:
+          - entity: sensor.fruiting_chamber_temperature
+            name: Temperature
+          - entity: sensor.fruiting_chamber_humidity
+            name: Relative humidity
+          - entity: sensor.fruiting_chamber_co2
+            name: CO2
+          - entity: light.fruiting_chamber
+            name: Light state
+          - entity: sensor.fruiting_chamber_lux
+            name: Light intensity
+          - entity: input_select.fruiting_photoperiod
+            name: Photoperiod
+          - entity: binary_sensor.fruiting_chamber_door
+            name: Door
+          - entity: fan.fruiting_chamber
+            name: Fan
+          - entity: humidifier.fruiting_chamber
+            name: Humidifier
+          - entity: switch.fruiting_chamber_exhaust
+            name: Exhaust
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: button
+            name: Confirm details
+            icon: mdi:shield-check
+            tap_action:
+              action: call-service
+              service: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.cultivation_transfer_confirmed
+          - type: button
+            name: Transfer dark to light
+            icon: mdi:arrow-right-bold
+            tap_action:
+              action: call-service
+              service: script.cultivation_transfer_dark_to_light
+      - type: markdown
+        content: |
+          **Required before recording:** selected ID, actual operator, source, destination, reason or criteria, colonization percentage, condensation level, and notes where needed.
+
+  - title: AI and Analysis
+    path: analysis
+    icon: mdi:chart-timeline-variant-shimmer
+    cards:
+      - type: markdown
+        content: |
+          # AI and Analysis
+          Reports describe correlations and hypotheses only. They do not change cultivation setpoints.
+      - type: entities
+        title: Completeness and process health
+        entities:
+          - entity: sensor.cultivation_data_completeness
+            name: Current completeness
+          - entity: sensor.cultivation_transfer_queue_count
+            name: Transfer queue
+      - type: history-graph
+        title: Chamber environment history
+        hours_to_show: 168
+        entities:
+          - sensor.fruiting_chamber_temperature
+          - sensor.fruiting_chamber_humidity
+          - sensor.fruiting_chamber_co2
+      - type: markdown
+        content: |
+          Weekly reports should include sample size, missing fields, environmental summaries, stage durations, yield trends, contamination rate, and confounders before proposing an experiment. Any proposed change must name a control batch, one changed variable, success metrics, and an explicit approval state.
