@@ -152,8 +152,46 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(500, {"error": str(error)})
 
     def render_index(self) -> None:
-        config = app_config()
-        self.html_page("Cultivation Tracker", f"<h1>Cultivation Tracker</h1><p>Scan a QR label or open <code>/record/&lt;opaque-id&gt;</code>.</p><p>Review window: {html.escape(str(config.get('review_window_hours', 72)))} hours.</p>")
+                config = app_config()
+                with connection() as db:
+                        batches = db.execute("SELECT COUNT(*) FROM batch_master").fetchone()[0]
+                        jars = db.execute("SELECT COUNT(*) FROM jar_master").fetchone()[0]
+                        events = db.execute("SELECT COUNT(*) FROM stage_events").fetchone()[0]
+                        recent = db.execute("SELECT batch_id, jar_id, stage, occurred_at, operator FROM stage_events ORDER BY occurred_at DESC LIMIT 8").fetchall()
+                rows = "".join(
+                        f"<tr><td>{html.escape(str(row['batch_id']))}</td><td>{html.escape(str(row['jar_id'] or '-'))}</td>"
+                        f"<td><span class='stage'>{html.escape(str(row['stage']))}</span></td><td>{html.escape(str(row['occurred_at']))}</td>"
+                        f"<td>{html.escape(str(row['operator']))}</td></tr>" for row in recent
+                ) or "<tr><td colspan='5' class='muted'>No events recorded yet.</td></tr>"
+                content = f"""
+                <header><div><p class='eyebrow'>HOME ASSISTANT OS / CULTIVATION</p><h1>Cultivation Tracker</h1><p class='subtitle'>A quiet, auditable record of every batch, jar, and stage change.</p></div><div class='health'><span></span> App online</div></header>
+                <section class='stats'><div><strong>{batches}</strong><span>Batches</span></div><div><strong>{jars}</strong><span>Jars</span></div><div><strong>{events}</strong><span>Stage events</span></div><div><strong>{html.escape(str(config.get('review_window_hours', 72)))}</strong><span>Review window (h)</span></div></section>
+                <main class='grid'>
+                    <section class='panel transfer'><div class='panel-head'><div><p class='eyebrow'>FAST ACTION</p><h2>Transfer dark to light</h2></div><span class='badge'>Confirmation required</span></div>
+                        <form id='transfer-form'>
+                            <label>Batch or jar ID<input name='batch_or_jar_id' placeholder='Scan or enter AC-20260821-01-J001' required></label>
+                            <div class='two'><label>Operator<input name='operator' value='{html.escape(str(config.get('default_operator', '')))}' required></label><label>Occurred at<input name='occurred_at' type='datetime-local' required></label></div>
+                            <div class='two'><label>Source location<input name='source_location' placeholder='Dark chamber / shelf' required></label><label>Destination<input name='destination_location' placeholder='Fruiting chamber' required></label></div>
+                            <div class='two'><label>Rack position<input name='shelf_position' placeholder='Rack 2 / Shelf B'></label><label>Colonization %<input name='colonization_pct' type='number' min='0' max='100' step='1'></label></div>
+                            <label>Reason or criteria<input name='reason' placeholder='Fully colonized, no contamination' required></label>
+                            <label>Notes<textarea name='notes' rows='2' placeholder='Optional unusual observation'></textarea></label>
+                            <label class='check'><input name='confirm' type='checkbox' required> I verified the selected batch or jar before recording.</label>
+                            <button type='submit'>Record transfer</button><p id='transfer-result' class='result'></p>
+                        </form>
+                    </section>
+                    <section class='panel lookup'><div class='panel-head'><div><p class='eyebrow'>SCAN / LOOK UP</p><h2>Open a record</h2></div><span class='qr'>QR</span></div>
+                        <form id='lookup-form'><label>Opaque batch or jar ID<input name='record_id' placeholder='AC-20260821-01-J001' required></label><button class='secondary' type='submit'>Open record</button></form>
+                        <div class='hint'>QR labels should contain only the local record URL and opaque ID. The selected record is always shown before an action is recorded.</div>
+                    </section>
+                    <section class='panel recent'><div class='panel-head'><div><p class='eyebrow'>AUDIT TRAIL</p><h2>Recent events</h2></div><a href='/api/health'>Health JSON</a></div><div class='table-wrap'><table><thead><tr><th>Batch</th><th>Jar</th><th>Stage</th><th>Time</th><th>Operator</th></tr></thead><tbody>{rows}</tbody></table></div></section>
+                </main>
+                <script>
+                const form = document.querySelector('#transfer-form');
+                form.querySelector('[name=occurred_at]').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16);
+                form.addEventListener('submit', async (event) => {{ event.preventDefault(); const data = Object.fromEntries(new FormData(form)); data.stage='transferred_to_light'; data.data_source='manual_entry'; data.occurred_at = new Date(data.occurred_at).toISOString(); data.colonization_pct = data.colonization_pct ? Number(data.colonization_pct) : null; delete data.confirm; const response = await fetch('/api/events', {{method:'POST', headers:{{'Content-Type':'application/json'}}, body:JSON.stringify(data)}}); const result = await response.json(); const output = document.querySelector('#transfer-result'); output.textContent = response.ok ? 'Transfer recorded. Event #' + result.event_id : result.error; output.className = response.ok ? 'result success' : 'result error'; if (response.ok) setTimeout(() => location.reload(), 900); }});
+                document.querySelector('#lookup-form').addEventListener('submit', (event) => {{ event.preventDefault(); location.href = '/record/' + encodeURIComponent(new FormData(event.target).get('record_id')); }});
+                </script>"""
+                self.html_page("Cultivation Tracker", content)
 
     def render_record(self, record_id: str) -> None:
         with connection() as db:
@@ -171,7 +209,9 @@ class Handler(BaseHTTPRequestHandler):
         self.html_page(f"Record {record_id}", content)
 
     def html_page(self, title: str, content: str, status: int = 200) -> None:
-        body = f"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>{html.escape(title)}</title><style>body{{font:16px system-ui;max-width:760px;margin:2rem auto;padding:0 1rem}}h1{{color:#174a3a}}li{{margin:.6rem 0}}</style></head><body>{content}</body></html>".encode()
+        style = """<style>:root{color-scheme:light;--ink:#17231f;--muted:#6b7771;--line:#d9e1dc;--paper:#f5f7f2;--panel:#fff;--green:#176b4b;--mint:#dcefe5;--amber:#f2b84b}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px ui-sans-serif,system-ui,-apple-system,sans-serif}header,main,.stats{max-width:1100px;margin:auto}header{display:flex;justify-content:space-between;align-items:flex-start;padding:42px 24px 28px}h1{font:700 clamp(2rem,5vw,3.6rem)/1.05 Georgia,serif;margin:5px 0 10px;letter-spacing:-1px}h2{font:700 1.35rem Georgia,serif;margin:4px 0}.subtitle{color:var(--muted);margin:0}.eyebrow{color:var(--green);font-size:.7rem;font-weight:800;letter-spacing:1.5px;margin:0}.health{border:1px solid var(--line);border-radius:999px;padding:9px 13px;background:#fff;color:var(--green);font-weight:700}.health span{display:inline-block;width:8px;height:8px;border-radius:50%;background:#38a169;margin-right:6px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-bottom:22px}.stats div{background:#fff;padding:18px 20px}.stats strong,.stats span{display:block}.stats strong{font-size:1.8rem}.stats span{color:var(--muted);font-size:.8rem;margin-top:3px}.grid{display:grid;grid-template-columns:1.3fr .7fr;gap:18px;padding:0 24px 48px}.panel{background:var(--panel);border:1px solid var(--line);padding:24px;box-shadow:0 8px 24px #2047330b}.transfer{grid-row:span 2}.recent{grid-column:1/-1}.panel-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:22px}.badge,.qr,.stage{background:var(--mint);color:var(--green);font-size:.72rem;font-weight:800;padding:6px 9px;border-radius:4px}.qr{font-size:.8rem}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{display:block;font-size:.8rem;font-weight:700;margin:0 0 13px}input,textarea{display:block;width:100%;border:1px solid var(--line);background:#fbfcfa;padding:11px;margin-top:6px;font:inherit;color:var(--ink);border-radius:3px}textarea{resize:vertical}.check{display:flex;align-items:center;gap:8px}.check input{width:auto;margin:0}button{border:0;background:var(--green);color:#fff;padding:12px 16px;font-weight:800;cursor:pointer;border-radius:3px}.secondary{background:var(--ink)}.hint,.muted,.result{color:var(--muted);font-size:.85rem;line-height:1.5;margin-top:18px}.success{color:var(--green)}.error{color:#a33}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.82rem}th,td{text-align:left;padding:11px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.8px}a{color:var(--green);font-weight:700}@media(max-width:700px){header{padding:28px 16px;display:block}.health{display:inline-block;margin-top:20px}.stats{margin-left:16px;margin-right:16px;grid-template-columns:1fr 1fr}.grid{display:block;padding:0 16px 32px}.panel{margin-bottom:16px}.two{grid-template-columns:1fr}}
+    </style>"""
+        body = f"<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>{html.escape(title)}</title>{style}</head><body>{content}</body></html>".encode()
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
