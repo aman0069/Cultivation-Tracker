@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS stage_events (
   event_id INTEGER PRIMARY KEY AUTOINCREMENT,
   batch_id TEXT NOT NULL REFERENCES batch_master(batch_id),
   jar_id TEXT REFERENCES jar_master(jar_id),
-  stage TEXT NOT NULL CHECK (stage IN ('autoclaved','inoculated','dark_incubation','transferred_to_light','primordia','fruiting','harvested','dried','packaged','discarded','contaminated')),
+  stage TEXT NOT NULL CHECK (stage IN ('autoclaved','inoculated','dark_incubation','transferred_to_light','primordia','primordia_observed','fruiting','harvested','dried','packaged','discarded','contaminated')),
   occurred_at TEXT NOT NULL,
   operator TEXT NOT NULL,
   source_location TEXT,
@@ -216,15 +216,39 @@ SELECT
   MIN(CASE WHEN stage = 'autoclaved' THEN occurred_at END) AS autoclaved_at,
   MIN(CASE WHEN stage = 'inoculated' THEN occurred_at END) AS inoculated_at,
   MIN(CASE WHEN stage = 'transferred_to_light' THEN occurred_at END) AS transferred_to_light_at,
-  MIN(CASE WHEN stage = 'primordia' THEN occurred_at END) AS primordia_at,
+  MIN(CASE WHEN stage IN ('primordia', 'primordia_observed') THEN occurred_at END) AS primordia_at,
   MIN(CASE WHEN stage = 'harvested' THEN occurred_at END) AS harvested_at,
   ROUND((julianday(MIN(CASE WHEN stage = 'inoculated' THEN occurred_at END)) - julianday(MIN(CASE WHEN stage = 'autoclaved' THEN occurred_at END))) * 24, 2) AS autoclave_to_inoculation_hours,
   ROUND((julianday(MIN(CASE WHEN stage = 'transferred_to_light' THEN occurred_at END)) - julianday(MIN(CASE WHEN stage = 'inoculated' THEN occurred_at END))) * 24, 2) AS inoculation_to_transfer_hours,
   ROUND((julianday(MIN(CASE WHEN stage = 'primordia' THEN occurred_at END)) - julianday(MIN(CASE WHEN stage = 'transferred_to_light' THEN occurred_at END))) * 24, 2) AS transfer_to_primordia_hours,
-  ROUND((julianday(MIN(CASE WHEN stage = 'harvested' THEN occurred_at END)) - julianday(MIN(CASE WHEN stage = 'primordia' THEN occurred_at END))) * 24, 2) AS primordia_to_harvest_hours,
+  ROUND((julianday(MIN(CASE WHEN stage = 'harvested' THEN occurred_at END)) - julianday(MIN(CASE WHEN stage IN ('primordia', 'primordia_observed') THEN occurred_at END))) * 24, 2) AS primordia_to_harvest_hours,
   ROUND((julianday(MIN(CASE WHEN stage = 'harvested' THEN occurred_at END)) - julianday(MIN(CASE WHEN stage = 'autoclaved' THEN occurred_at END))) * 24, 2) AS total_cycle_hours
 FROM stage_events
 GROUP BY batch_id;
+
+CREATE VIEW IF NOT EXISTS yield_trend AS
+SELECT harvested_at, batch_id, dry_weight_g, biological_efficiency_pct, grade
+FROM harvest_yield
+ORDER BY harvested_at;
+
+CREATE VIEW IF NOT EXISTS contamination_rate_trend AS
+SELECT date(occurred_at) AS period, COUNT(DISTINCT batch_id) AS contaminated_batches,
+  ROUND(100.0 * COUNT(DISTINCT batch_id) / NULLIF((SELECT COUNT(*) FROM batch_master WHERE date(created_at) <= date(stage_events.occurred_at)), 0), 2) AS contamination_rate_pct
+FROM stage_events
+WHERE stage = 'contaminated'
+GROUP BY date(occurred_at)
+ORDER BY period;
+
+CREATE VIEW IF NOT EXISTS batch_comparison AS
+SELECT b.batch_id, b.strain, b.recipe_version,
+  (SELECT e.destination_location FROM stage_events e WHERE e.batch_id = b.batch_id AND e.destination_location IS NOT NULL ORDER BY e.occurred_at DESC LIMIT 1) AS chamber,
+  d.inoculation_to_transfer_hours, d.transfer_to_primordia_hours, d.primordia_to_harvest_hours, d.total_cycle_hours,
+  h.dry_weight_g, h.biological_efficiency_pct,
+  c.completeness_pct
+FROM batch_master b
+LEFT JOIN stage_durations d ON d.batch_id = b.batch_id
+LEFT JOIN harvest_yield h ON h.batch_id = b.batch_id AND h.jar_id IS NULL
+LEFT JOIN batch_data_completeness c ON c.batch_id = b.batch_id;
 
 CREATE VIEW IF NOT EXISTS transfer_queue AS
 SELECT batch_id, MAX(occurred_at) AS dark_started_at,

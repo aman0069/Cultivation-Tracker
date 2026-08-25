@@ -95,6 +95,7 @@ input_select:
       - dark_incubation
       - transferred_to_light
       - primordia
+      - primordia_observed
       - fruiting
       - harvested
       - dried
