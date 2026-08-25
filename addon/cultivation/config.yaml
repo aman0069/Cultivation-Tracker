@@ -1,5 +1,5 @@
 name: Cultivation Tracker
-version: 0.2.0
+version: 0.2.1
 auth_api: false
 description: Batch, jar, stage, environment, harvest, and QR tracking for Home Assistant OS.
 slug: cultivation_tracker
