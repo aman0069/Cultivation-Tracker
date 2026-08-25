@@ -28,6 +28,21 @@ def connection() -> sqlite3.Connection:
 def initialize() -> None:
     with connection() as db:
         db.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
+        for table, column, definition in (
+            ("stage_events", "equipment_id", "TEXT"),
+            ("raw_sensor_readings", "light_state", "TEXT"),
+            ("raw_sensor_readings", "photoperiod", "TEXT"),
+            ("raw_sensor_readings", "door_state", "TEXT"),
+            ("raw_sensor_readings", "fan_state", "TEXT"),
+            ("raw_sensor_readings", "humidifier_state", "TEXT"),
+            ("raw_sensor_readings", "exhaust_state", "TEXT"),
+            ("raw_sensor_readings", "data_source", "TEXT NOT NULL DEFAULT 'sensor'"),
+        ):
+            try:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            except sqlite3.OperationalError as error:
+                if "duplicate column name" not in str(error):
+                    raise
 
 
 def app_config() -> dict:
@@ -95,12 +110,16 @@ def insert_event(payload: dict) -> dict:
         snapshot = payload.get("environment_snapshot")
         if snapshot:
             db.execute("""INSERT INTO raw_sensor_readings
-                (equipment_id, sensor_entity, recorded_at, temperature_c, rh_pct, co2_ppm, light_lux, raw_value, batch_id, jar_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (equipment_id, sensor_entity, recorded_at, temperature_c, rh_pct, co2_ppm, light_lux,
+                 light_state, photoperiod, door_state, fan_state, humidifier_state, exhaust_state,
+                 raw_value, batch_id, jar_id, data_source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 ("ha_snapshot", "cultivation_transfer", occurred_at,
                  numeric(snapshot.get("temperature_c")), numeric(snapshot.get("relative_humidity_pct")),
                  numeric(snapshot.get("co2_ppm")), numeric(snapshot.get("light_lux")),
-                 json.dumps(snapshot), batch_id, record_id if jar else None))
+                 snapshot.get("light_state"), snapshot.get("photoperiod"), snapshot.get("door"),
+                 snapshot.get("fan"), snapshot.get("humidifier"), snapshot.get("exhaust"),
+                 json.dumps(snapshot), batch_id, record_id if jar else None, "sensor"))
     return {"event_id": event_id, "batch_id": batch_id, "jar_id": record_id if jar else None,
             "stage": stage, "occurred_at": occurred_at}
 

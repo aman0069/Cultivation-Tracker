@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS batch_master (
   autoclave_deviation TEXT,
   autoclave_timestamp TEXT NOT NULL,
   operator TEXT NOT NULL,
+  equipment_id TEXT,
   status TEXT NOT NULL CHECK (status IN ('active','harvested','discarded','contaminated','closed')),
   notes TEXT,
   created_at TEXT NOT NULL,
@@ -114,9 +115,11 @@ CREATE TABLE IF NOT EXISTS raw_sensor_readings (
   sensor_entity TEXT NOT NULL,
   recorded_at TEXT NOT NULL,
   temperature_c REAL, rh_pct REAL, co2_ppm REAL, light_lux REAL, vpd_kpa REAL, airflow REAL,
+  light_state TEXT, photoperiod TEXT, door_state TEXT, fan_state TEXT, humidifier_state TEXT, exhaust_state TEXT,
   raw_value TEXT,
   batch_id TEXT,
-  jar_id TEXT
+  jar_id TEXT,
+  data_source TEXT NOT NULL DEFAULT 'sensor'
 );
 
 CREATE TABLE IF NOT EXISTS harvest_yield (
@@ -222,6 +225,25 @@ SELECT
   ROUND((julianday(MIN(CASE WHEN stage = 'harvested' THEN occurred_at END)) - julianday(MIN(CASE WHEN stage = 'autoclaved' THEN occurred_at END))) * 24, 2) AS total_cycle_hours
 FROM stage_events
 GROUP BY batch_id;
+
+CREATE VIEW IF NOT EXISTS transfer_queue AS
+SELECT batch_id, MAX(occurred_at) AS dark_started_at,
+  ROUND((julianday('now') - julianday(MAX(occurred_at))) * 24, 2) AS incubation_age_hours
+FROM stage_events
+WHERE stage = 'dark_incubation'
+  AND NOT EXISTS (SELECT 1 FROM stage_events later WHERE later.batch_id = stage_events.batch_id AND later.stage = 'transferred_to_light' AND later.occurred_at > stage_events.occurred_at)
+GROUP BY batch_id;
+
+CREATE VIEW IF NOT EXISTS batch_data_completeness AS
+SELECT b.batch_id,
+  ROUND(100.0 * (
+    (CASE WHEN EXISTS (SELECT 1 FROM stage_events e WHERE e.batch_id = b.batch_id AND e.stage = 'inoculated') THEN 1 ELSE 0 END) +
+    (CASE WHEN EXISTS (SELECT 1 FROM stage_events e WHERE e.batch_id = b.batch_id AND e.stage = 'transferred_to_light') THEN 1 ELSE 0 END) +
+    (CASE WHEN EXISTS (SELECT 1 FROM observations o WHERE o.batch_id = b.batch_id) THEN 1 ELSE 0 END) +
+    (CASE WHEN EXISTS (SELECT 1 FROM environmental_stage_summaries s WHERE s.batch_id = b.batch_id) THEN 1 ELSE 0 END) +
+    (CASE WHEN EXISTS (SELECT 1 FROM harvest_yield h WHERE h.batch_id = b.batch_id) THEN 1 ELSE 0 END)
+  ) / 5.0, 0) AS completeness_pct
+FROM batch_master b;
 
 CREATE INDEX IF NOT EXISTS idx_stage_events_batch_time ON stage_events(batch_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_observations_batch_time ON observations(batch_id, observed_at);

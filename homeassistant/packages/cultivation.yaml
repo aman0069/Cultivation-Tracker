@@ -23,6 +23,9 @@ input_text:
   cultivation_event_notes:
     name: Event notes
     max: 500
+  cultivation_compare_rack_shelf:
+    name: Comparison rack or shelf
+    max: 40
 
 input_number:
   cultivation_colonization_pct:
@@ -32,6 +35,49 @@ input_number:
     step: 1
     unit_of_measurement: '%'
     mode: slider
+  cultivation_review_window_hours:
+    name: Review window
+    min: 1
+    max: 720
+    step: 1
+    unit_of_measurement: h
+    mode: box
+  cultivation_compare_transfer_age_min_h:
+    name: Minimum transfer age
+    min: 0
+    max: 720
+    step: 1
+    unit_of_measurement: h
+  cultivation_compare_transfer_age_max_h:
+    name: Maximum transfer age
+    min: 0
+    max: 720
+    step: 1
+    unit_of_measurement: h
+  cultivation_compare_temp_min_c:
+    name: Minimum temperature
+    min: -20
+    max: 80
+    step: 0.1
+    unit_of_measurement: °C
+  cultivation_compare_temp_max_c:
+    name: Maximum temperature
+    min: -20
+    max: 80
+    step: 0.1
+    unit_of_measurement: °C
+  cultivation_compare_yield_min_g:
+    name: Minimum dry yield
+    min: 0
+    max: 100000
+    step: 1
+    unit_of_measurement: g
+  cultivation_compare_yield_max_g:
+    name: Maximum dry yield
+    min: 0
+    max: 100000
+    step: 1
+    unit_of_measurement: g
 
 input_select:
   cultivation_condensation_level:
@@ -55,6 +101,18 @@ input_select:
       - packaged
       - discarded
       - contaminated
+  cultivation_compare_strain:
+    name: Comparison strain
+    options:
+      - all
+  cultivation_compare_recipe_version:
+    name: Comparison recipe version
+    options:
+      - all
+  cultivation_compare_chamber:
+    name: Comparison chamber
+    options:
+      - all
 
 input_boolean:
   cultivation_transfer_confirmed:

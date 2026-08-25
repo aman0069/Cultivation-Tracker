@@ -132,6 +132,30 @@ views:
           # AI and Analysis
           Reports describe correlations and hypotheses only. They do not change cultivation setpoints.
       - type: entities
+        title: Batch comparison filters
+        show_header_toggle: false
+        entities:
+          - entity: input_select.cultivation_compare_strain
+            name: Strain
+          - entity: input_select.cultivation_compare_recipe_version
+            name: Recipe version
+          - entity: input_select.cultivation_compare_chamber
+            name: Chamber
+          - entity: input_text.cultivation_compare_rack_shelf
+            name: Rack or shelf
+          - entity: input_number.cultivation_compare_transfer_age_min_h
+            name: Transfer age minimum
+          - entity: input_number.cultivation_compare_transfer_age_max_h
+            name: Transfer age maximum
+          - entity: input_number.cultivation_compare_temp_min_c
+            name: Temperature minimum
+          - entity: input_number.cultivation_compare_temp_max_c
+            name: Temperature maximum
+          - entity: input_number.cultivation_compare_yield_min_g
+            name: Dry yield minimum
+          - entity: input_number.cultivation_compare_yield_max_g
+            name: Dry yield maximum
+      - type: entities
         title: Completeness and process health
         entities:
           - entity: sensor.cultivation_data_completeness
