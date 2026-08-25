@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 DATABASE_FILE = os.environ.get("CULTIVATION_DATABASE_FILE", "/data/cultivation.db")
+CONFIG_FILE = os.environ.get("CULTIVATION_CONFIG_FILE", "/data/config.json")
 SCHEMA_FILE = Path("/app/schema.sql")
 VALID_STAGES = {
     "autoclaved", "inoculated", "dark_incubation", "transferred_to_light",
@@ -27,6 +28,13 @@ def connection() -> sqlite3.Connection:
 def initialize() -> None:
     with connection() as db:
         db.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
+
+
+def app_config() -> dict:
+    try:
+        return json.loads(Path(CONFIG_FILE).read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {"qr_base_url": "/local_cultivation/record", "review_window_hours": 72}
 
 
 def now_iso() -> str:
@@ -116,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/health":
-            self.send_json(200, {"ok": True, "database": DATABASE_FILE})
+            self.send_json(200, {"ok": True, "database": DATABASE_FILE, "config": app_config()})
             return
         if path.startswith("/api/records/"):
             record_id = path.removeprefix("/api/records/")
@@ -144,7 +152,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(500, {"error": str(error)})
 
     def render_index(self) -> None:
-        self.html_page("Cultivation Tracker", "<h1>Cultivation Tracker</h1><p>Scan a QR label or open <code>/record/&lt;opaque-id&gt;</code>.</p>")
+        config = app_config()
+        self.html_page("Cultivation Tracker", f"<h1>Cultivation Tracker</h1><p>Scan a QR label or open <code>/record/&lt;opaque-id&gt;</code>.</p><p>Review window: {html.escape(str(config.get('review_window_hours', 72)))} hours.</p>")
 
     def render_record(self, record_id: str) -> None:
         with connection() as db:

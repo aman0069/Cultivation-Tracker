@@ -1,9 +1,9 @@
 name: Cultivation Tracker
-version: 0.1.0
+version: 0.2.0
 auth_api: false
 description: Batch, jar, stage, environment, harvest, and QR tracking for Home Assistant OS.
 slug: cultivation_tracker
-url: https://github.com/example/cultivation-tracker
+url: https://github.com/aman0069/Cultivation-Tracker
 arch:
   - amd64
   - aarch64
@@ -19,8 +19,34 @@ map:
   - data:rw
 options:
   database_file: /data/cultivation.db
+  qr_base_url: /local_cultivation/record
+  default_operator: ''
+  review_window_hours: 72
+  temperature_entity: sensor.fruiting_chamber_temperature
+  humidity_entity: sensor.fruiting_chamber_humidity
+  co2_entity: sensor.fruiting_chamber_co2
+  lux_entity: sensor.fruiting_chamber_lux
+  light_entity: light.fruiting_chamber
+  photoperiod_entity: input_select.fruiting_photoperiod
+  door_entity: binary_sensor.fruiting_chamber_door
+  fan_entity: fan.fruiting_chamber
+  humidifier_entity: humidifier.fruiting_chamber
+  exhaust_entity: switch.fruiting_chamber_exhaust
 schema:
   database_file: str
+  qr_base_url: str
+  default_operator: str
+  review_window_hours: int(1,720)
+  temperature_entity: str
+  humidity_entity: str
+  co2_entity: str
+  lux_entity: str
+  light_entity: str
+  photoperiod_entity: str
+  door_entity: str
+  fan_entity: str
+  humidifier_entity: str
+  exhaust_entity: str
 ports:
   8099/tcp: null
 ports_description:

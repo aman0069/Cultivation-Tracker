@@ -5,10 +5,10 @@ This workspace contains a Home Assistant OS add-on, package automations, a core-
 ## Home Assistant OS add-on
 
 1. Add this repository as a local add-on repository in **Settings > Add-ons > Add-on store > Repositories**. For a private/local install, expose the repository through Git or copy the `addon` folder into `/addons`.
-2. Install **Cultivation Tracker** from the local add-on repository and start it. Its SQLite database persists under the add-on `/data` mapping and its QR record pages are available through Supervisor ingress.
-3. Copy `homeassistant/packages/cultivation.yaml` into the Home Assistant `packages` directory and enable packages in `configuration.yaml`.
-4. Add `homeassistant/dashboards/cultivation.yaml` as a Lovelace dashboard resource or paste its views into an existing dashboard.
-5. Replace the example environment entity IDs in the package/dashboard with the real chamber entities. Missing sensors remain unavailable and are emitted as such.
+2. Install **Cultivation Tracker** from the local add-on repository and start it.
+3. Open the add-on **Configuration** tab. Set the chamber entity IDs, operator default, review window, and QR base URL there. Restart the add-on after changing configuration. No add-on file edits are required.
+4. Copy `homeassistant/packages/cultivation.yaml` into the Home Assistant `packages` directory and enable packages in `configuration.yaml`.
+5. Add `homeassistant/dashboards/cultivation.yaml` as a Lovelace dashboard resource or paste its views into an existing dashboard.
 6. Have the QR scanner integration fire `cultivation_qr_scanned` with `{ "opaque_id": "AC-...-J001" }`. The dashboard deliberately requires confirmation after a scan; confirmed events are POSTed to the add-on API.
 
 The add-on API is intentionally local and ingress-only. It accepts structured stage events at `/api/events`, serves records at `/record/<opaque-id>`, and retains raw transfer snapshots separately from stage events.
